@@ -181,7 +181,11 @@ genau eine passende Installation existiert.
   ausgelasteten Hosts kann ein 15-s-Proxy-Timeout auftreten – Seite neu laden
   und Aktion erneut ausführen.
 - **Keycloak-Kaltstart**: Der erste Start/Realm-Anlage dauert auf langsamen
-  Hosts; der Installer wartet und wärmt Keycloak auf.
+  Hosts; der Installer wartet und wärmt Keycloak auf. Auf stark ausgelasteten
+  Hosts (hoher I/O-Wait) kann die erste Realm-Anlage das fest im
+  Upstream-Admin-Client verdrahtete 5-s-Zeitlimit reißen. Dann den
+  Provisioning-Lauf nach kurzer Wartezeit erneut ausführen; ggf. den dabei
+  entstandenen Teil-Realm `demo` in Keycloak löschen.
 - **SMTP**: Das SMTP-Passwort muss für neue Realms einmalig manuell in Keycloak
   gesetzt werden.
 - **Optionale Integrationen**: ClamAV, Meilisearch, S3, Mainserver, SSF und BUS
@@ -202,10 +206,79 @@ Update, Status, Uninstall, Fehlerpfaden und Fallbacks.
 
 Aktuell: **230/230 Checks grün**.
 
+Für den Mobile-Check der Live-Instanz (Playwright, Breiten 320–430 px):
+
+```bash
+python3 harness/ui_check.py --base https://<CT-IP> --shots --out /tmp/sva-ui-check
+```
+
 ## Live-Test
 
-_Folgt nach dem finalen Testlauf (Datum, Commit, CT-ID, IP, Exit-Codes,
-Reboot-/Update-/UI-Mobile-Nachweis)._
+**Real auf Proxmox VE 9.1.1 getestet (2026-12-21, ProxSmartHome 10.120.1.11):**
+
+- **Getesteter Installer-Stand:** Commit `cc1f805` (`install/sva-studio.sh`,
+  SHA-256 `4cbd42d1e3e98f32c221e1ab4cb84486b279d359a02ebcda037fb27aa92a825f`).
+  Raw-URL `https://raw.githubusercontent.com/HatchetMan111/SvaStudioServer/main/install/sva-studio.sh`
+  → HTTP `200`, SHA-256 identisch mit der lokalen Datei.
+- **Frischer Install über den veröffentlichten One-Liner**
+  (`-- --non-interactive --id 126`, Log `/root/sva-studio-install-2026-12-21.log`):
+  **Exit 0**. Zusammenfassung mit URLs/Zugangsdaten; alle Verifikationschecks
+  grün: `systemd-Unit sva-studio.service aktiv`, `HTTP /health/live von außen: 200`,
+  `HTTP /health/ready von außen: 200`, `Keycloak von außen erreichbar (Port 8443)`,
+  `Root-UI / antwortet: HTTP 200`.
+- **CT:** `126 sva-studio` @ `10.120.1.130`, `unprivileged: 1`, `onboot: 1`,
+  `features: nesting=1,keyctl=1`, `rootfs: local:126/vm-126-disk-0.raw,size=12G`
+  (Storage `local`; `local-lvm` hatte nicht die geforderte 25-%-Reserve, daher
+  Auto-Fallback auf `dir`), 2 vCPU, 4096 MB RAM, 12 GB Disk.
+- **Dienste:** `systemctl is-active sva-studio.service` = `active`;
+  `docker compose ps`: app (healthy), postgres (healthy), redis (healthy),
+  keycloak (healthy), provisioner, caddy.
+- **Root-Login:** Keycloak-Login als Studio-Admin über Playwright erfolgreich
+  (Realm `sva-studio`, Theme `sva-kern2`, Login-Seite mit deutschem Text).
+- **UI-Mobile-Check** (`harness/ui_check.py` gegen `https://10.120.1.130/auth/login`):
+  **6/6 Breiten OK** bei 320/360/375/390/414/430 px – `scrollWidth == innerWidth`
+  (kein horizontaler Overflow), Eingabefelder `username`/`password` mit
+  `font-size: 16px`; Screenshots unter `/tmp/sva-qa/mobile/mobile-*.png`.
+- **Tenant-Demo:** Instanz `demo` („Demo Kommune“, Realm-Modus `neu`,
+  Tenant-Admin `tenantadmin`) im Root-UI-Kontext angelegt; Keycloak-Plan
+  bestätigt, Provisioning ausgeführt (Realm `demo`, Client `sva-studio-login`,
+  Redirect `https://demo.sva.local/auth/callback`), Tenant-IAM-Rollen
+  abgeglichen, Access-Probe `ready`, Instanz **aktiviert**
+  (`status=active`, `realm_mode=existing`).
+  *Hinweis:* Der erste Provisioning-Lauf lief auf dem stark ausgelasteten Host
+  (hoher I/O-Wait) in den Upstream-Timeout von 5 s beim Realm-Anlegen
+  (`connect_timeout`); der Realm wurde serverseitig dennoch angelegt. Nach
+  Entfernen des Teil-Realms und erneutem Lauf war das Provisioning erfolgreich.
+  Auf normaler Hardware tritt das nicht auf; siehe Fallen.
+- **Tenant-Login:** `https://demo.sva.local` (Host-Resolver auf `10.120.1.130`)
+  mit `tenantadmin` → Titel „Übersicht | SVA Studio“, Branding „Demo Kommune“,
+  Benutzer „Demo Admin“, kein Ladezustand, 0 HTTP-Fehler.
+- **Reboot-Test:** `pct reboot 126` → `sva-studio.service` nach 18 s `active`;
+  nach Keycloak-Start (~1 min unter Last) alle Endpunkte 200: `/health/live`,
+  `/health/ready`, Root-UI, Keycloak-Discovery, Tenant-UI `demo.sva.local`,
+  Tenant-Realm `demo`. IP unverändert `10.120.1.130`, `onboot: 1`,
+  Instanz `demo` weiter `active`.
+- **Update-Test über denselben veröffentlichten One-Liner**
+  (`-- --update` ohne `--id`, Auto-Erkennung per Hostname, Log
+  `/root/sva-studio-update-auto-2026-12-21.log`): **Exit 0** in 1m43s;
+  `studio-v1.9.0 → studio-v1.9.0`; alle Verifikationschecks grün.
+  `/opt/sva-studio/.env`-SHA-256 vor/nach identisch (`05bd3021…`), alle
+  Container-IDs vor/nach identisch (kein unnötiges Recreate, da TLS unverändert);
+  Instanz/Realm/Daten erhalten; Tenant-Login danach erneut erfolgreich.
+- **Status-Test über denselben veröffentlichten One-Liner** (`-- --status`, ohne
+  `--id`, Log `/root/sva-studio-status-2026-12-21.log`): **Exit 0**; CT 126
+  running, Release `studio-v1.9.0`, Image-Tag `589c6ea…`, systemd aktiv,
+  `/health/live` 200, `/health/ready` 200, Keycloak 200; CT-Disk 4.3G/12G (39 %).
+- **Uninstall-Test:** Der alte Test-CT 126 aus der Entwicklungsphase wurde über
+  den veröffentlichten One-Liner mit `-- --uninstall --id 126 --yes` entfernt
+  (**Exit 0**); danach frischer Install auf derselben ID. Der finale CT 126
+  läuft mit der Demo-Instanz `demo` und kann bei Bedarf mit
+  `-- --uninstall --id 126 --yes` entfernt werden. Fremde CTs/VMs wurden nicht
+  verändert.
+- **Mock-Harness:** `bash harness/run.sh` → **230/230 Checks grün**
+  (Validierung, Storage-/Template-Wahl, `pct create`-Argumente,
+  Compose-/Env-/Bootstrap-Inhalte, Update, Status, Uninstall, Fehlerpfade,
+  DNS-/GitHub-/GHCR-Fallbacks).
 
 ## Lizenz
 
