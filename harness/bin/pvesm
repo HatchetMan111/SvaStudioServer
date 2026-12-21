@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Mock für pvesm status --content rootdir|vztmpl
+set -u
+STATE="${HARNESS_STATE:?}"
+state_or() { [[ -f "$STATE/$1" ]] && cat "$STATE/$1" || echo "$2"; }
+content=""
+shift || true
+args=("$@")
+for ((i=0; i<${#args[@]}; i++)); do
+  [[ "${args[$i]}" == "--content" ]] && content="${args[$((i+1))]:-}"
+done
+if [[ "$content" == "vztmpl" ]]; then
+  echo "Name             Type     Status     Total (KiB)      Used (KiB) Available (KiB)        %"
+  echo "local            dir      active       157286400        20971520       104857600   15.00%"
+  exit 0
+fi
+mode=$(state_or pvesm_mode default)
+echo "Name             Type     Status     Total (KiB)      Used (KiB) Available (KiB)        %"
+case "$mode" in
+  default) # wie ProxSmartHome: Thin-Pool ohne 25%-Reserve, local dir als Fallback
+    echo "local            dir      active        31457280        15728640        15728640   50.00%"
+    echo "local-lvm        lvmthin  active       173015040       126877696        46137344   73.56%"
+    ;;
+  thin)    # Thin-Pool mit genug Reserve → wird bevorzugt
+    echo "local            dir      active        31457280        15728640        15728640   50.00%"
+    echo "local-lvm        lvmthin  active       209715200        52428800       157286400   25.00%"
+    ;;
+  dir-only)
+    echo "local            dir      active        31457280        15728640        15728640   50.00%"
+    echo "local-lvm        lvmthin  active       173015040       167772160         5242880   96.97%"
+    ;;
+  none)
+    echo "local            dir      active        10485760         9437184         1048576   90.00%"
+    echo "local-lvm        lvmthin  active        20971520        19922944         1048576   95.00%"
+    ;;
+  inactive)
+    echo "local-lvm        lvmthin  inactive     173015040       126877696        46137344   73.56%"
+    ;;
+esac
+exit 0

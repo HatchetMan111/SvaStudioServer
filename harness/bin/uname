@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-m" ]]; then
+  if [[ -f "${HARNESS_STATE:-}/uname_m" ]]; then cat "${HARNESS_STATE:-}/uname_m"; else echo x86_64; fi
+  exit 0
+fi
+/usr/bin/uname "$@"

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Mock für git – nur ls-remote (Tag → Commit-SHA) wird vom Installer genutzt.
+set -u
+if [[ "${1:-}" == "ls-remote" ]]; then
+  if [[ -f "${HARNESS_STATE:-}/fail_git" ]]; then exit 128; fi
+  echo -e "589c6ea79cc3bb46d1eb509089f572d741d515d4\trefs/tags/${HARNESS_TAG:-studio-v1.9.0}^{}"
+  exit 0
+fi
+exit 0

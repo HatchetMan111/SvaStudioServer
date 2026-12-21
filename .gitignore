@@ -1,0 +1,7 @@
+# Temporäre Installer-/Testartefakte
+*.log
+*.tmp
+.DS_Store
+harness/.work/
+__pycache__/
+*.pyc

@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Mock für curl – beantwortet Release-/GHCR-/Health-Abfragen des Installers.
+set -u
+STATE="${HARNESS_STATE:-/tmp/sva-harness-curl}"
+mkdir -p "$STATE"
+out=""; wfmt=""; url=""
+args=("$@")
+i=0
+while (( i < ${#args[@]} )); do
+  a="${args[$i]}"
+  case "$a" in
+    -o) i=$((i+1)); out="${args[$i]:-}" ;;
+    -w) i=$((i+1)); wfmt="${args[$i]:-}" ;;
+    -H|-X|--max-time|--retry|--connect-timeout) i=$((i+1)) ;;
+    http://*|https://*) url="$a" ;;
+  esac
+  i=$((i+1))
+done
+code_for() { # file default
+  local f="$STATE/$1" d="${2:-200}"
+  if [[ -f "$f" ]]; then cat "$f"; else echo "$d"; fi
+}
+emit() { # code body [file]
+  local code="$1" body="${2:-}" file="${3:-}"
+  if [[ -n "$out" && "$out" != "/dev/null" && -n "$file" ]]; then
+    cp "$file" "$out"
+  elif [[ -n "$out" && "$out" != "/dev/null" && -n "$body" ]]; then
+    printf '%s' "$body" > "$out"
+  fi
+  if [[ "$wfmt" == *url_effective* ]]; then
+    printf '%s' "$body"
+  elif [[ "$wfmt" == *http_code* ]]; then
+    printf '%s' "$code"
+  elif [[ "$code" == 2* ]]; then
+    printf '%s' "$body"
+  fi
+  [[ "$code" == 2* ]] && exit 0 || exit 22
+}
+case "$url" in
+  *api.github.com/repos/*/releases/latest)
+    if [[ -f "$STATE/fail_github_api" ]]; then exit 22; fi
+    emit 200 "{\"tag_name\":\"${HARNESS_TAG:-studio-v1.9.0}\"}"
+    ;;
+  *github.com/*/releases/latest)
+    emit 200 "https://github.com/smart-village-solutions/sva-studio/releases/tag/${HARNESS_TAG:-studio-v1.9.0}"
+    ;;
+  *ghcr.io/token*)
+    emit 200 '{"token":"mock-token"}'
+    ;;
+  *ghcr.io/v2/*)
+    if [[ -f "$STATE/fail_ghcr" ]]; then emit 404 ""; else emit 200 ""; fi
+    ;;
+  */health/live*)
+    emit "$(code_for live_code 200)" '{"status":"alive"}'
+    ;;
+  */health/ready*)
+    emit "$(code_for ready_code 200)" '{"status":"ready"}'
+    ;;
+  *:8443/realms/*)
+    emit "$(code_for kc_code 200)" '{"issuer":"mock"}'
+    ;;
+  https://10.0.0.*|https://127.0.0.*)
+    emit "$(code_for root_code 200)" '<!doctype html><title>SVA Studio</title>'
+    ;;
+  *)
+    if [[ "$wfmt" == *http_code* ]]; then emit "$(code_for default_code 200)" ""; else emit 200 '{}'; fi
+    ;;
+esac

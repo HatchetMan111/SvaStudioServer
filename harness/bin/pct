@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# Mock für pct – simuliert Container-Lebenszyklus, exec und push über State-Dateien.
+set -u
+STATE="${HARNESS_STATE:?HARNESS_STATE fehlt}"
+mkdir -p "$STATE/files"
+LOG="$STATE/pct.log"
+touch "$LOG"
+cmd="${1:-}"; shift || true
+echo "pct ${cmd} $*" >> "$LOG"
+
+ct_exists() { [[ -f "$STATE/ct_list" ]] && awk -v id="$1" '$1==id {found=1} END{exit !found}' "$STATE/ct_list"; }
+ct_running() { [[ -f "$STATE/ct_list" ]] && awk -v id="$1" '$1==id && $2=="running" {found=1} END{exit !found}' "$STATE/ct_list"; }
+ct_set_status() {
+  local id="$1" st="$2"
+  if [[ -f "$STATE/ct_list" ]]; then
+    awk -v id="$id" -v st="$st" '$1==id {$2=st} {print}' "$STATE/ct_list" > "$STATE/ct_list.tmp" && mv "$STATE/ct_list.tmp" "$STATE/ct_list"
+  fi
+}
+ct_host() {
+  if [[ -f "$STATE/ct_config_$1" ]]; then
+    sed -n 's/^hostname: //p' "$STATE/ct_config_$1" | head -n1
+  elif [[ -f "$STATE/ct_list" ]]; then
+    awk -v id="$1" '$1==id {print $NF}' "$STATE/ct_list" | head -n1
+  fi
+}
+exec_cmd() {
+  local line="$*"
+  echo "EXEC $line" >> "$STATE/pct_exec.log"
+  # Katzen-Dateien (load_existing_env)
+  if [[ "${1:-}" == "cat" && "${2:-}" == "/opt/sva-studio/.env" ]]; then
+    if [[ -f "$STATE/files/opt/sva-studio/.env" ]]; then cat "$STATE/files/opt/sva-studio/.env"; return 0; fi
+    return 1
+  fi
+  if [[ "${1:-}" == "hostname" && "${2:-}" == "-I" ]]; then
+    if [[ -f "$STATE/ct_ip" ]]; then cat "$STATE/ct_ip"; else echo "${HARNESS_CT_IP:-10.0.0.200}"; fi
+    return 0
+  fi
+  if [[ "${1:-}" == "docker" && "${2:-}" == "compose" && "${3:-}" == "version" ]]; then
+    echo "2.29.7"; return 0
+  fi
+  if [[ "${1:-}" == "df" ]]; then
+    echo "Filesystem      Size  Used Avail Use% Mounted on"
+    echo "/dev/loop3       12G  3.9G  7.2G  36% /"
+    return 0
+  fi
+  case "$line" in
+    *getent\ hosts*)
+      if [[ -f "$STATE/dnsfail" && ! -f "$STATE/dnsfix" ]]; then return 2; fi
+      return 0 ;;
+    *resolv.conf*)
+      if [[ "$line" == *nameserver* ]]; then touch "$STATE/dnsfix"; fi
+      return 0 ;;
+    *dhclient-enter-hooks*)
+      touch "$STATE/dnsfix"
+      return 0 ;;
+    *pg_isready*)
+      return 0 ;;
+    *ensure-keycloak-db.sql*)
+      return 0 ;;
+    *keycloak-bootstrap.sh*)
+      if [[ -f "$STATE/fail_bootstrap" ]]; then return 1; fi
+      return 0 ;;
+    *server.crt*openssl*|*openssl\ req*ca.crt*)
+      if [[ -f "$STATE/tls_marker" && ! -f "$STATE/force_tls" ]]; then
+        echo unchanged
+      else
+        touch "$STATE/tls_marker"
+        echo changed
+      fi
+      return 0 ;;
+    *127.0.0.1:8443/realms*)
+      if [[ -f "$STATE/fail_keycloak" ]]; then return 22; fi
+      return 0 ;;
+    *127.0.0.1:3000/health/ready*)
+      if [[ -f "$STATE/not_ready" ]]; then echo '{"status":"starting"}'; else echo '{"status":"ready"}'; fi
+      return 0 ;;
+    *127.0.0.1:3000/health/live*)
+      if [[ -f "$STATE/fail_app" ]]; then return 22; fi
+      return 0 ;;
+    *docker\ compose*ps\ -a*)
+      echo "NAME                      IMAGE                                             STATUS"
+      echo "sva-studio-app-1          ghcr.io/smart-village-solutions/sva-studio:mock   Up 2 minutes (healthy)"
+      return 0 ;;
+    *docker\ compose*)
+      echo "COMPOSE $line" >> "$STATE/compose.log"
+      if [[ "$line" == *"--force-recreate"* ]]; then echo "RECREATE $line" >> "$STATE/recreate.log"; fi
+      if [[ "$line" == *"pull"* && -f "$STATE/fail_pull" ]]; then return 1; fi
+      if [[ "$line" == *"run --rm migrate"* && -f "$STATE/fail_migrate" ]]; then return 1; fi
+      if [[ "$line" == *"run --rm bootstrap"* && -f "$STATE/fail_migrate" ]]; then return 1; fi
+      return 0 ;;
+    *apt-get\ update*|*docker-ce*)
+      return 0 ;;
+    *sparse-checkout*|*keycloak-themes.json*|*zip\ -qr*|*codeload.github.com*)
+      return 0 ;;
+    *systemctl\ is-active*)
+      if [[ -f "$STATE/fail_service" ]]; then return 3; fi
+      return 0 ;;
+    *systemctl*)
+      return 0 ;;
+    *"test -f '/opt/sva-studio/.env' && test -f '/opt/sva-studio/compose.yaml'"*)
+      if [[ -f "$STATE/files/opt/sva-studio/.env" && -f "$STATE/files/opt/sva-studio/compose.yaml" ]]; then return 0; fi
+      return 1 ;;
+    *tail\ -n\ 40*)
+      echo "mock setup log tail"; return 0 ;;
+    *mkdir\ -p*|*chown\ 1000:1000*)
+      return 0 ;;
+  esac
+  return 0
+}
+
+case "$cmd" in
+  list)
+    echo "VMID       Status     Lock         Name"
+    if [[ -f "$STATE/ct_list" ]]; then while read -r id st host; do printf ' %-10s %-10s %s\n' "$id" "$st" "$host"; done < "$STATE/ct_list"; fi
+    exit 0 ;;
+  create)
+    id="${1:-}"; template="${2:-}"; shift 2 || true
+    hostname="" desc="" unpriv="" features="" onboot="" rootfs="" net0="" password="" cores="" memory="" swap="" start=""
+    prev=""
+    for a in "$@"; do
+      case "$prev" in
+        --hostname) hostname="$a" ;; --description) desc="$a" ;; --unprivileged) unpriv="$a" ;;
+        --features) features="$a" ;; --onboot) onboot="$a" ;; --rootfs) rootfs="$a" ;;
+        --net0) net0="$a" ;; --password) password="$a" ;; --cores) cores="$a" ;;
+        --memory) memory="$a" ;; --swap) swap="$a" ;; --start) start="$a" ;;
+      esac
+      prev="$a"
+    done
+    if [[ -f "$STATE/fail_create" ]]; then echo "mock create failure" >&2; exit 1; fi
+    cat > "$STATE/ct_create_args" <<ARGS
+id=${id}
+template=${template}
+hostname=${hostname}
+unprivileged=${unpriv}
+features=${features}
+onboot=${onboot}
+rootfs=${rootfs}
+net0=${net0}
+password=${password}
+cores=${cores}
+memory=${memory}
+swap=${swap}
+start=${start}
+description=${desc}
+ARGS
+    cat > "$STATE/ct_config_${id}" <<CFG
+hostname: ${hostname}
+description: ${desc}
+rootfs: ${rootfs}
+unprivileged: ${unpriv}
+onboot: ${onboot}
+cores: ${cores}
+memory: ${memory}
+swap: ${swap}
+net0: ${net0}
+CFG
+    touch "$STATE/ct_list"
+    if ! ct_exists "$id"; then echo "$id running ${hostname}" >> "$STATE/ct_list"; fi
+    touch "$STATE/ct_created"
+    echo "created $id" >> "$STATE/ct_create_log"
+    exit 0 ;;
+  status)
+    id="${1:-}"
+    if ct_exists "$id"; then
+      if ct_running "$id"; then echo "status: running"; else echo "status: stopped"; fi
+      exit 0
+    fi
+    echo "Configuration file 'nodes/pve/lxc/${id}.conf' does not exist" >&2
+    exit 2 ;;
+  start)
+    id="${1:-}"; if ct_exists "$id"; then ct_set_status "$id" running; echo "mock start"; exit 0; fi; exit 2 ;;
+  stop)
+    id="${1:-}"; ct_set_status "$id" stopped; echo "mock stop"; exit 0 ;;
+  destroy)
+    id="${1:-}"
+    if [[ -f "$STATE/ct_list" ]]; then grep -v "^${id} " "$STATE/ct_list" > "$STATE/ct_list.tmp" || true; mv "$STATE/ct_list.tmp" "$STATE/ct_list"; fi
+    rm -f "$STATE/ct_config_${id}"
+    echo "destroyed $id" >> "$STATE/ct_destroyed_log"
+    exit 0 ;;
+  config)
+    id="${1:-}"
+    if ct_exists "$id"; then
+      if [[ -f "$STATE/ct_config_${id}" ]]; then cat "$STATE/ct_config_${id}"; else
+        host=$(ct_host "$id"); echo "hostname: ${host:-unknown}"; echo "description: mock"; echo "cores: 2"; echo "memory: 4096"; echo "swap: 2048"; echo "rootfs: local:${id}/vm-${id}-disk-0.raw,size=12G"; fi
+      exit 0
+    fi
+    exit 2 ;;
+  push)
+    _ctid="${1:-}"; src="${2:-}"; dst="${3:-}"
+    mkdir -p "$STATE/files$(dirname "$dst")"
+    cp "$src" "$STATE/files$dst"
+    echo "push $src -> $dst" >> "$STATE/push.log"
+    exit 0 ;;
+  exec)
+    shift || true
+    if [[ "${1:-}" == "--" ]]; then shift; fi
+    exec_cmd "$@"
+    exit $? ;;
+  *)
+    exit 0 ;;
+esac

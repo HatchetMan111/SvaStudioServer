@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Mock für pvesh get /cluster/nextid
+set -u
+STATE="${HARNESS_STATE:?}"
+if [[ "${1:-}" == "get" && "${2:-}" == "/cluster/nextid" ]]; then
+  if [[ -f "$STATE/nextid" ]]; then cat "$STATE/nextid"; else echo '"150"'; fi
+  exit 0
+fi
+exit 0

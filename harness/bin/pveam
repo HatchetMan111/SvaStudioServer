@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Mock für pveam (Template-Liste, Download, Auswahl)
+set -u
+STATE="${HARNESS_STATE:?}"
+state_or() { [[ -f "$STATE/$1" ]] && cat "$STATE/$1" || echo "$2"; }
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  update) exit 0 ;;
+  available)
+    mode=$(state_or pveam_mode default)
+    if [[ "$mode" == "none" ]]; then exit 0; fi
+    echo "system      alpine-3.22-default_20250601_amd64.tar.xz"
+    echo "system      debian-12-standard_12.12-1_amd64.tar.zst"
+    echo "system      debian-13-standard_13.6-1_amd64.tar.zst"
+    echo "system      ubuntu-24.04-standard_24.04-2_amd64.tar.zst"
+    exit 0 ;;
+  download) exit 0 ;;
+  list)
+    echo "LIST"
+    echo "local:vztmpl/debian-13-standard_13.6-1_amd64.tar.zst                     145.43MB"
+    echo "local:vztmpl/debian-12-standard_12.12-1_amd64.tar.zst                   132.10MB"
+    exit 0 ;;
+esac
+exit 0
