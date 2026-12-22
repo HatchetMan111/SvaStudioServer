@@ -151,7 +151,16 @@ assert_contains "$OUT" "Root-UI       : https://10.0.0.200" "Summary: Root-UI HT
 assert_contains "$OUT" "Tenant-UI     : https://demo.sva.local" "Summary: Tenant-UI"
 assert_contains "$OUT" "DNS/hosts-Eintrag: 10.0.0.200 demo.sva.local" "Summary: hosts-Hinweis"
 assert_contains "$OUT" "Keycloak      : https://10.0.0.200:8443" "Summary: Keycloak-URL"
-assert_contains "$OUT" "Studio-Admin  : admin / " "Summary: Studio-Admin-Zugang"
+assert_contains "$OUT" "Schnell-Login" "Summary: Schnell-Login-Block"
+assert_contains "$OUT" "IP-Adresse    : 10.0.0.200" "Summary: Login-Block IP"
+assert_contains "$OUT" "URL           : https://10.0.0.200" "Summary: Login-Block URL"
+assert_contains "$OUT" "Benutzername  : admin" "Summary: Login-Block Benutzername"
+assert_contains "$OUT" "Passwort      : " "Summary: Login-Block Passwort"
+assert_contains "$OUT" "Keycloak      : https://10.0.0.200:8443  (Admin: admin / " "Summary: Login-Block Keycloak-Admin"
+assert_contains "$OUT" "Root-PW (CT)  : " "Summary: Login-Block Root-PW"
+ql_line=$(grep -n 'Schnell-Login' <<< "$OUT" | head -1 | cut -d: -f1)
+konsole_line=$(grep -n 'Konsole' <<< "$OUT" | head -1 | cut -d: -f1)
+if [[ -n "$ql_line" && -n "$konsole_line" && "$ql_line" -gt "$konsole_line" ]]; then ok_case "Summary: Schnell-Login steht am Ende"; else fail_case "Summary: Schnell-Login steht am Ende" "Schnell-Login nicht nach Konsole"; fi
 assert_contains "$OUT" "Ersteinrichtung" "Summary: Ersteinrichtung"
 assert_contains "$OUT" "CTID          : 150" "Summary: CTID 150"
 assert_contains "$OUT" "Ressourcen    : 2 vCPU, 4096 MB RAM, 12 GB Disk (local)" "Summary: Ressourcen + Storage"
@@ -263,6 +272,9 @@ assert_contains "$OUT" "Tenant-UI     : https://stadt.example.org" "Custom: Tena
 assert_contains "$OUT" "Keycloak      : https://10.0.0.88:8444" "Custom: Keycloak-Port 8444"
 assert_contains "$OUT" "10.0.0.88 stadt.example.org" "Custom: hosts-Hinweis"
 assert_contains "$OUT" "Root-PW (CT)  : Sup3rRootPw" "Custom: Root-Passwort im Summary"
+assert_contains "$OUT" "IP-Adresse    : 10.0.0.88" "Custom: Login-Block IP"
+assert_contains "$OUT" "Benutzername  : admin" "Custom: Login-Block Benutzername"
+assert_contains "$OUT" "Passwort      : " "Custom: Login-Block Passwort"
 assert_contains "$OUT" "CTID          : 151" "Custom: CTID 151"
 assert_contains "$OUT" "4 vCPU, 6144 MB RAM, 12 GB Disk (local-lvm)" "Custom: Ressourcen"
 A="$st/ct_create_args"

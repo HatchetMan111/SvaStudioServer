@@ -27,7 +27,7 @@ eingebettetem Keycloak (OIDC) und TLS-Reverse-Proxy (Caddy).
 - **Betreibbar**: `--update`, `--status`, `--uninstall`, `--debug`,
   `--non-interactive`, systemd-Unit für Autostart, generierte
   `credentials.txt` im Container.
-- **Getestet**: Mock-Harness (230 Checks) und realer Live-Test auf
+- **Getestet**: Mock-Harness (240 Checks) und realer Live-Test auf
   Proxmox VE 9.1.1 (ProxSmartHome).
 
 ## Ressourcen
@@ -69,8 +69,10 @@ Nicht-interaktiv (Automation):
 bash -c "$(wget --no-cache --no-cookies --header="Cache-Control: no-cache" -qLO - https://raw.githubusercontent.com/HatchetMan111/SvaStudioServer/main/install/sva-studio.sh)" -- --non-interactive --id 126
 ```
 
-Nach der Installation gibt das Script alle URLs und Zugangsdaten aus und legt
-sie im Container unter `/opt/sva-studio/credentials.txt` (0600) ab.
+Nach der Installation gibt das Script alle URLs und Zugangsdaten aus und endet
+mit einem hervorgehobenen **Schnell-Login-Block** (IP-Adresse, URL,
+Benutzername, Passwort, Keycloak-Admin). Alle Zugangsdaten liegen zusätzlich
+im Container unter `/opt/sva-studio/credentials.txt` (0600).
 
 ## Nach der Installation
 
@@ -204,7 +206,7 @@ Testet den Installer gegen gemockte Proxmox-Befehle (`pct`, `pvesm`, `pveam`,
 Template-Wahl, Container-Erstellung, Compose-/Env-/Bootstrap-Inhalten,
 Update, Status, Uninstall, Fehlerpfaden und Fallbacks.
 
-Aktuell: **230/230 Checks grün**.
+Aktuell: **240/240 Checks grün**.
 
 Für den Mobile-Check der Live-Instanz (Playwright, Breiten 320–430 px):
 
@@ -275,7 +277,7 @@ python3 harness/ui_check.py --base https://<CT-IP> --shots --out /tmp/sva-ui-che
   läuft mit der Demo-Instanz `demo` und kann bei Bedarf mit
   `-- --uninstall --id 126 --yes` entfernt werden. Fremde CTs/VMs wurden nicht
   verändert.
-- **Mock-Harness:** `bash harness/run.sh` → **230/230 Checks grün**
+- **Mock-Harness:** `bash harness/run.sh` → **240/240 Checks grün**
   (Validierung, Storage-/Template-Wahl, `pct create`-Argumente,
   Compose-/Env-/Bootstrap-Inhalte, Update, Status, Uninstall, Fehlerpfade,
   DNS-/GitHub-/GHCR-Fallbacks).

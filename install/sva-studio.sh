@@ -1658,19 +1658,24 @@ summary() {
     printf '  Root-UI       : %b%s%b\n' "$BOLD" "${PUBLIC_BASE_URL}" "$NC"
     printf '  Tenant-UI     : https://%s.%s\n' "$INSTANCE_ID" "$TENANT_PARENT_DOMAIN"
     printf '                  (DNS/hosts-Eintrag: %s %s.%s)\n' "$CT_IP_RESOLVED" "$INSTANCE_ID" "$TENANT_PARENT_DOMAIN"
-    printf '  Keycloak      : %s (Admin: %s / %s)\n' "$KEYCLOAK_PUBLIC_URL" "$KEYCLOAK_ADMIN_USERNAME" "$KEYCLOAK_ADMIN_PASSWORD"
-    printf '  Studio-Admin  : %s / %s  (Login auf der Root-UI)\n' "$STUDIO_ADMIN_USERNAME" "$STUDIO_ADMIN_PASSWORD"
     printf '  Ersteinrichtung: Root-UI öffnen → anmelden → Admin ▸ Instanzen → Instanz "%s" anlegen (Realm-Modus "neu", Tenant-Admin angeben).\n' "$INSTANCE_ID"
     printf '  Hostname      : %s\n' "$CT_HOSTNAME"
     printf '  CTID          : %s\n' "$CT_ID"
     printf '  Ressourcen    : %s vCPU, %s MB RAM, %s GB Disk (%s)\n' "$CT_CORES" "$CT_MEMORY" "$CT_ROOTFS" "${CT_STORAGE:-?}"
-    printf '  Zugangsdaten  : %s im Container\n' "$CRED_FILE"
-    if [[ -n "$CT_PASSWORD" ]]; then
-        printf '  Root-PW (CT)  : %s (wird einmal angezeigt – danach ändern!)\n' "$CT_PASSWORD"
-    fi
     printf '  Update        : %s --update\n' "$ONE_LINER"
     printf '  Status        : %s --status\n' "$ONE_LINER"
     printf '  Konsole       : pct enter %s\n' "$CT_ID"
+    printf '\n'
+    printf '%b━━━ Schnell-Login ━━━%b\n' "${CYAN}${BOLD}" "$NC"
+    printf '  IP-Adresse    : %s\n' "$CT_IP_RESOLVED"
+    printf '  URL           : %s\n' "$PUBLIC_BASE_URL"
+    printf '  Benutzername  : %s\n' "$STUDIO_ADMIN_USERNAME"
+    printf '  Passwort      : %s\n' "$STUDIO_ADMIN_PASSWORD"
+    printf '  Keycloak      : %s  (Admin: %s / %s)\n' "$KEYCLOAK_PUBLIC_URL" "$KEYCLOAK_ADMIN_USERNAME" "$KEYCLOAK_ADMIN_PASSWORD"
+    if [[ -n "$CT_PASSWORD" ]]; then
+        printf '  Root-PW (CT)  : %s  (wird einmal angezeigt – danach ändern!)\n' "$CT_PASSWORD"
+    fi
+    printf '  Zugangsdaten  : %s im Container\n' "$CRED_FILE"
 }
 
 # ── Update ──────────────────────────────────────────────────────────────────
