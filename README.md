@@ -216,76 +216,73 @@ python3 harness/ui_check.py --base https://<CT-IP> --shots --out /tmp/sva-ui-che
 
 ## Live-Test
 
-**Real auf Proxmox VE 9.1.1 getestet (2026-12-21, ProxSmartHome 10.120.1.11):**
+**Real auf Proxmox VE 9.1.1 getestet (2026-12-22, ProxSmartHome 10.120.1.11):**
 
-- **Getesteter Installer-Stand:** Frischer Install mit Commit `cc1f805`
-  (`install/sva-studio.sh`, SHA-256 `4cbd42d1e3e98f32c221e1ab4cb84486b279d359a02ebcda037fb27aa92a825f`).
-  Der anschließende Summary-Fix (Schnell-Login-Block) ist Commit `0c4e07d`
-  (SHA-256 `530d335d08c0a5818c59606cfcd1c60939ddf1e18480e07c3b7772eff73f85ed`)
-  und wurde über denselben veröffentlichten One-Liner mit `--update` live
-  verifiziert (**Exit 0**, Ausgabe endet mit „Schnell-Login“: IP-Adresse
-  10.120.1.130, Benutzername `admin`, Passwort, Keycloak-Admin).
+- **Getesteter Installer-Stand:** Commit `0c4e07d` (Summary mit Schnell-Login-Block),
+  README `e3b25ea`; `install/sva-studio.sh` SHA-256
+  `530d335d08c0a5818c59606cfcd1c60939ddf1e18480e07c3b7772eff73f85ed`.
   Raw-URL `https://raw.githubusercontent.com/HatchetMan111/SvaStudioServer/main/install/sva-studio.sh`
-  → HTTP `200`, SHA-256 jeweils identisch mit der lokalen Datei.
+  → HTTP `200`, SHA-256 identisch mit der lokalen Datei.
 - **Frischer Install über den veröffentlichten One-Liner**
-  (`-- --non-interactive --id 126`, Log `/root/sva-studio-install-2026-12-21.log`):
-  **Exit 0**. Zusammenfassung mit URLs/Zugangsdaten; alle Verifikationschecks
-  grün: `systemd-Unit sva-studio.service aktiv`, `HTTP /health/live von außen: 200`,
-  `HTTP /health/ready von außen: 200`, `Keycloak von außen erreichbar (Port 8443)`,
-  `Root-UI / antwortet: HTTP 200`.
-- **CT:** `126 sva-studio` @ `10.120.1.130`, `unprivileged: 1`, `onboot: 1`,
+  (`-- --non-interactive --id 126`, Log `/root/sva-studio-install-2026-12-22.log`):
+  **Exit 0**. Aufgelöstes Upstream-Release: **`studio-v1.10.0`**
+  (Image-Tag `c7d4d2c0577043dcc03e51c96a4df5c72fdf3472`); alle
+  Verifikationschecks grün (`systemd-Unit sva-studio.service aktiv`,
+  `/health/live` 200, `/health/ready` 200, Keycloak 200, Root-UI 200).
+  Die Ausgabe endet mit dem **Schnell-Login-Block** (IP-Adresse, URL,
+  Benutzername, Passwort, Keycloak-Admin, Root-PW des CT).
+- **CT:** `126 sva-studio` @ `10.120.1.169`, `unprivileged: 1`, `onboot: 1`,
   `features: nesting=1,keyctl=1`, `rootfs: local:126/vm-126-disk-0.raw,size=12G`
-  (Storage `local`; `local-lvm` hatte nicht die geforderte 25-%-Reserve, daher
+  (Storage `local`; `local-lvm` erfüllte die 25-%-Reserve nicht, daher
   Auto-Fallback auf `dir`), 2 vCPU, 4096 MB RAM, 12 GB Disk.
 - **Dienste:** `systemctl is-active sva-studio.service` = `active`;
   `docker compose ps`: app (healthy), postgres (healthy), redis (healthy),
   keycloak (healthy), provisioner, caddy.
-- **Root-Login:** Keycloak-Login als Studio-Admin über Playwright erfolgreich
-  (Realm `sva-studio`, Theme `sva-kern2`, Login-Seite mit deutschem Text).
-- **UI-Mobile-Check** (`harness/ui_check.py` gegen `https://10.120.1.130/auth/login`):
+- **Erreichbarkeit vom Arbeitsplatz:** `https://10.120.1.169/health/live` 200,
+  `/health/ready` 200, Root-UI `/` 200, Keycloak-Discovery 200 (jeweils per
+  `curl` vom Zorin-Rechner). Root-Login als Studio-Admin über Playwright
+  erfolgreich (Realm `sva-studio`, Theme `sva-kern2`, Admin-Seite
+  `/admin/instances` lädt).
+- **UI-Mobile-Check** (`harness/ui_check.py` gegen `https://10.120.1.169/auth/login`):
   **6/6 Breiten OK** bei 320/360/375/390/414/430 px – `scrollWidth == innerWidth`
   (kein horizontaler Overflow), Eingabefelder `username`/`password` mit
-  `font-size: 16px`; Screenshots unter `/tmp/sva-qa/mobile/mobile-*.png`.
+  `font-size: 16px`; Screenshots unter `/tmp/sva-qa/mobile-169/mobile-*.png`.
 - **Tenant-Demo:** Instanz `demo` („Demo Kommune“, Realm-Modus `neu`,
   Tenant-Admin `tenantadmin`) im Root-UI-Kontext angelegt; Keycloak-Plan
   bestätigt, Provisioning ausgeführt (Realm `demo`, Client `sva-studio-login`,
   Redirect `https://demo.sva.local/auth/callback`), Tenant-IAM-Rollen
   abgeglichen, Access-Probe `ready`, Instanz **aktiviert**
-  (`status=active`, `realm_mode=existing`).
-  *Hinweis:* Der erste Provisioning-Lauf lief auf dem stark ausgelasteten Host
-  (hoher I/O-Wait) in den Upstream-Timeout von 5 s beim Realm-Anlegen
-  (`connect_timeout`); der Realm wurde serverseitig dennoch angelegt. Nach
-  Entfernen des Teil-Realms und erneutem Lauf war das Provisioning erfolgreich.
-  Auf normaler Hardware tritt das nicht auf; siehe Fallen.
-- **Tenant-Login:** `https://demo.sva.local` (Host-Resolver auf `10.120.1.130`)
+  (`status=active`, `realm_mode=existing`) – auf `studio-v1.10.0` im ersten
+  Lauf erfolgreich. Auf stark ausgelasteten Hosts kann die erste Realm-Anlage
+  in den Upstream-Timeout von 5 s laufen (siehe Fallen).
+- **Tenant-Login:** `https://demo.sva.local` (Host-Resolver auf `10.120.1.169`)
   mit `tenantadmin` → Titel „Übersicht | SVA Studio“, Branding „Demo Kommune“,
   Benutzer „Demo Admin“, kein Ladezustand, 0 HTTP-Fehler.
-- **Reboot-Test:** `pct reboot 126` → `sva-studio.service` nach 18 s `active`;
-  nach Keycloak-Start (~1 min unter Last) alle Endpunkte 200: `/health/live`,
-  `/health/ready`, Root-UI, Keycloak-Discovery, Tenant-UI `demo.sva.local`,
-  Tenant-Realm `demo`. IP unverändert `10.120.1.130`, `onboot: 1`,
-  Instanz `demo` weiter `active`.
-- **Update-Test über denselben veröffentlichten One-Liner**
-  (`-- --update` ohne `--id`, Auto-Erkennung per Hostname, Log
-  `/root/sva-studio-update-auto-2026-12-21.log`): **Exit 0** in 1m43s;
-  `studio-v1.9.0 → studio-v1.9.0`; alle Verifikationschecks grün.
-  `/opt/sva-studio/.env`-SHA-256 vor/nach identisch (`05bd3021…`), alle
-  Container-IDs vor/nach identisch (kein unnötiges Recreate, da TLS unverändert);
-  Instanz/Realm/Daten erhalten; Tenant-Login danach erneut erfolgreich.
-- **Status-Test über denselben veröffentlichten One-Liner** (`-- --status`, ohne
-  `--id`, Log `/root/sva-studio-status-2026-12-21.log`): **Exit 0**; CT 126
-  running, Release `studio-v1.9.0`, Image-Tag `589c6ea…`, systemd aktiv,
-  `/health/live` 200, `/health/ready` 200, Keycloak 200; CT-Disk 4.3G/12G (39 %).
-- **Uninstall-Test:** Der alte Test-CT 126 aus der Entwicklungsphase wurde über
-  den veröffentlichten One-Liner mit `-- --uninstall --id 126 --yes` entfernt
-  (**Exit 0**); danach frischer Install auf derselben ID. Der finale CT 126
-  läuft mit der Demo-Instanz `demo` und kann bei Bedarf mit
-  `-- --uninstall --id 126 --yes` entfernt werden. Fremde CTs/VMs wurden nicht
-  verändert.
+- **Reboot-Test:** `pct reboot 126` → `sva-studio.service` aktiv, volle
+  Bereitschaft (`/health/live`, `/health/ready`, Keycloak) nach **21 s**; IP
+  unverändert `10.120.1.169`, `onboot: 1`, Tenant-UI 200, Instanz `demo`
+  weiter `active`.
+- **Update-Test über denselben veröffentlichten One-Liner** (`-- --update`,
+  Log `/root/sva-studio-update-2026-12-22.log`): **Exit 0**;
+  `studio-v1.10.0 → studio-v1.10.0`; alle Verifikationschecks grün;
+  `/opt/sva-studio/.env`-SHA-256 vor/nach identisch (`85b76d76…`); Instanz,
+  Realm und Daten erhalten; Tenant-Login danach erneut erfolgreich; Ausgabe
+  endet mit dem Schnell-Login-Block.
+- **Status-Test über denselben veröffentlichten One-Liner** (`-- --status`,
+  ohne `--id`, Log `/root/sva-studio-status-2026-12-22.log`): **Exit 0**;
+  CT 126 running, Release `studio-v1.10.0`, Image-Tag `c7d4d2c…`,
+  systemd aktiv, `/health/live` 200, `/health/ready` 200, Keycloak 200;
+  CT-Disk 4.3G/12G (39 %).
+- **Uninstall-Test:** Der frühere Entwicklungs-Test-CT 126 wurde über den
+  veröffentlichten One-Liner mit `-- --uninstall --id 126 --yes` entfernt
+  (**Exit 0**). Am 2026-12-22 wurde CT 126 auf dem Host extern per
+  `vzdestroy:126` entfernt (Host-Aufräumen) und anschließend über denselben
+  One-Liner frisch neu installiert – daher die neue IP `10.120.1.169`.
+  Fremde CTs/VMs wurden nicht verändert.
 - **Mock-Harness:** `bash harness/run.sh` → **240/240 Checks grün**
   (Validierung, Storage-/Template-Wahl, `pct create`-Argumente,
   Compose-/Env-/Bootstrap-Inhalte, Update, Status, Uninstall, Fehlerpfade,
-  DNS-/GitHub-/GHCR-Fallbacks).
+  DNS-/GitHub-/GHCR-Fallbacks, Schnell-Login-Block am Ende).
 
 ## Lizenz
 
