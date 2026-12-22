@@ -218,10 +218,15 @@ python3 harness/ui_check.py --base https://<CT-IP> --shots --out /tmp/sva-ui-che
 
 **Real auf Proxmox VE 9.1.1 getestet (2026-12-21, ProxSmartHome 10.120.1.11):**
 
-- **Getesteter Installer-Stand:** Commit `cc1f805` (`install/sva-studio.sh`,
-  SHA-256 `4cbd42d1e3e98f32c221e1ab4cb84486b279d359a02ebcda037fb27aa92a825f`).
+- **Getesteter Installer-Stand:** Frischer Install mit Commit `cc1f805`
+  (`install/sva-studio.sh`, SHA-256 `4cbd42d1e3e98f32c221e1ab4cb84486b279d359a02ebcda037fb27aa92a825f`).
+  Der anschließende Summary-Fix (Schnell-Login-Block) ist Commit `0c4e07d`
+  (SHA-256 `530d335d08c0a5818c59606cfcd1c60939ddf1e18480e07c3b7772eff73f85ed`)
+  und wurde über denselben veröffentlichten One-Liner mit `--update` live
+  verifiziert (**Exit 0**, Ausgabe endet mit „Schnell-Login“: IP-Adresse
+  10.120.1.130, Benutzername `admin`, Passwort, Keycloak-Admin).
   Raw-URL `https://raw.githubusercontent.com/HatchetMan111/SvaStudioServer/main/install/sva-studio.sh`
-  → HTTP `200`, SHA-256 identisch mit der lokalen Datei.
+  → HTTP `200`, SHA-256 jeweils identisch mit der lokalen Datei.
 - **Frischer Install über den veröffentlichten One-Liner**
   (`-- --non-interactive --id 126`, Log `/root/sva-studio-install-2026-12-21.log`):
   **Exit 0**. Zusammenfassung mit URLs/Zugangsdaten; alle Verifikationschecks
